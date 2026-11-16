@@ -36,7 +36,9 @@ bool CWSFlowGraph::AddEdge(
 	ECWSPipeType SourceType,
 	ECWSPipeType TargetType,
 	ECWSPipeDirection SourceDirection,
-	ECWSPipeDirection TargetDirection
+	ECWSPipeDirection TargetDirection,
+	const FCWSResolvedPipe& InFirstPipe,
+	const FCWSResolvedPipe& InSecondPipe
 ) {
 	const bool bCanFlowAToB = CanSendFlow(SourceType) && CanReceiveFlow(TargetType) && SourceDirection != ECWSPipeDirection::Up;
 	const bool bCanFlowBToA = CanReceiveFlow(SourceType) && CanSendFlow(TargetType) && TargetDirection != ECWSPipeDirection::Up;
@@ -54,6 +56,8 @@ bool CWSFlowGraph::AddEdge(
 	}
 
 	FCWSFlowEdge Edge;
+	Edge.FirstPipe = InFirstPipe;
+	Edge.SecondPipe = InSecondPipe;
 	Edge.Nodes.Add(SourceNode->NodeId, TargetNode->NodeId);
 	Edge.Nodes.Add(TargetNode->NodeId, SourceNode->NodeId);
 	Edge.bVisited = false;
@@ -88,6 +92,7 @@ void CWSFlowGraph::Reset()
 	CannonicalIds.Reset();
 	NodeFlows.Reset();
 	ActiveOutgoingEdgeCount.Reset();
+	TimelineSteps.Reset();
 }
 
 int32 CWSFlowGraph::GetNodeCount() const
@@ -153,19 +158,25 @@ bool CWSFlowGraph::ConstructFlowGraph()
 		// List of conflicts to resolve before handling edges.
 		TArray<int32> EdgeConflicts;
 
-		
+		// Animation step
+		FCWSFlowTimelineStep TimelineStep;
+		TimelineStep.DistanceFromRoot = TimelineSteps.Num();
+				
 		while (!CurrentProcessingQueue.IsEmpty())
 		{
 			const FGuid CurrentNodeId = CurrentProcessingQueue.First();
 			
 			CurrentProcessingQueue.PopFirst();
 
+			// Animation step member
+			FCWSFlowElementInstruction& ElementInstruction = TimelineStep.ElementInstructions.AddDefaulted_GetRef();
+			ElementInstruction.InstanceId = CurrentNodeId;
+
 			const FCWSFlowNode* CurrentNode = Nodes.Find(CurrentNodeId);
 			if (!CurrentNode)
 			{
 				return false;
 			}
-			
 
 			// Check if we reached an end Node and store it
 			if (CurrentNode->NumberOfOutgoingEdges == 0)
@@ -186,8 +197,9 @@ bool CWSFlowGraph::ConstructFlowGraph()
 			)) {
 				return false;
 			}
-		}
 
+		}
+				
 		// Mark Newly traversed connections as used
 		TSet<int32> VisitedEdges;
 		Connections.GetKeys(VisitedEdges);
@@ -212,11 +224,46 @@ bool CWSFlowGraph::ConstructFlowGraph()
 		}
 	
 		// Finalize the CannonicalId map so all Id mappings are compressed
-		for (const TPair<FGuid, FGuid>& Pair : CannonicalIds)
+		TArray<FGuid> IdsToCompress;
+		CannonicalIds.GetKeys(IdsToCompress);
+		for (const FGuid& Id : IdsToCompress)
 		{
-			ResolveCannonicalId(Pair.Key);
+			ResolveCannonicalId(Id);
 		}
 
+		// Group conflicts that became part of the same merged node.
+		TMap<FGuid, int32> EventIndexByGroup;
+
+		for (const int32 EdgeIndex : EdgeConflicts)
+		{
+			const FCWSFlowEdge& Edge = Edges[EdgeIndex];
+			const FGuid GroupId = ResolveCannonicalId(Edge.FirstPipe.InstanceId);
+
+			int32* ExistingIndex = EventIndexByGroup.Find(GroupId);
+			int32 EventIndex;
+
+			if (ExistingIndex)
+			{
+				EventIndex = *ExistingIndex;
+			}
+			else
+			{
+				EventIndex = TimelineStep.MergeEvents.Num();
+				TimelineStep.MergeEvents.AddDefaulted();
+				EventIndexByGroup.Add(GroupId, EventIndex);
+			}
+
+			FCWSFlowMergeEvent& Event = TimelineStep.MergeEvents[EventIndex];
+
+			FCWSFlowConflictConnection& Connection =
+				Event.Connections.AddDefaulted_GetRef();
+			Connection.FirstPipe = Edge.FirstPipe;
+			Connection.SecondPipe = Edge.SecondPipe;
+
+			Event.ParticipantInstanceIds.AddUnique(Edge.FirstPipe.InstanceId);
+			Event.ParticipantInstanceIds.AddUnique(Edge.SecondPipe.InstanceId);
+		}
+		
 		// Update the Traversal Map
 		for (const TPair<int32, FGuid>& Pair : Connections)
 		{
@@ -242,6 +289,23 @@ bool CWSFlowGraph::ConstructFlowGraph()
 				continue;
 			}
 
+			const bool bFirstPipeIsSource = CurrentEdge.FirstPipe.InstanceId == OriginalSourceId;
+			if (!bFirstPipeIsSource &&
+				CurrentEdge.SecondPipe.InstanceId != OriginalSourceId)
+			{
+				return false;
+			}
+
+			// Store the transition direction
+			FCWSFlowTransition& Transition = TimelineStep.OutgoingTransitions.AddDefaulted_GetRef();
+
+			Transition.SourcePipe = bFirstPipeIsSource
+				? CurrentEdge.FirstPipe
+				: CurrentEdge.SecondPipe;
+			Transition.TargetPipe = bFirstPipeIsSource
+				? CurrentEdge.SecondPipe
+				: CurrentEdge.FirstPipe;
+			
 			FCWSFlowDependancy Dependency {
 				SourceId,
 				Pair.Key
@@ -261,6 +325,9 @@ bool CWSFlowGraph::ConstructFlowGraph()
 
 			--ActiveOutgoingEdgeCount.FindOrAdd(SourceId, 1);
 		}
+
+		// Store the processed timeline step
+		TimelineSteps.Add(MoveTemp(TimelineStep));
 	}
 
 	FindEndpoints();
@@ -354,7 +421,6 @@ bool CWSFlowGraph::ComputeFlow()
 				Flow += NodeFlows[SourceNodeId];
 			}
 			UE_LOG(LogTemp, Warning, TEXT("Flow Check %s"), *NodeId.ToString());
-			UE_LOG(LogTemp, Warning, TEXT("Flow Check %s"), *NodeId.ToString());
 
 			// If all input nodes have already been processed, store the combined flow
 			if (UnprocessedNodeIds.IsEmpty())
@@ -380,6 +446,38 @@ bool CWSFlowGraph::ComputeFlow()
 		}
 	}
 
+	// Update timeline steps with flow and instruction data
+	TMap<FGuid, FCWSFlowElementInstruction*> FlowInstructions;
+	for (FCWSFlowTimelineStep& Step : TimelineSteps)
+	{
+		for (FCWSFlowElementInstruction& Instruction : Step.ElementInstructions)
+		{
+			Instruction.IncomingPipes.Reset();
+			Instruction.OutgoingPipes.Reset();
+			FlowInstructions.Add(Instruction.InstanceId, &Instruction);
+		}
+	}
+	
+	for (FCWSFlowTimelineStep& Step : TimelineSteps)
+	{
+		for (FCWSFlowTransition& Transition : Step.OutgoingTransitions)
+		{
+
+			if (!TryGetNodeFlow(Transition.SourcePipe.InstanceId, Transition.Flow))
+			{
+				return false;
+			}
+
+			FCWSFlowElementInstruction** SourceInstruction = FlowInstructions.Find(Transition.SourcePipe.InstanceId);
+			FCWSFlowElementInstruction** TargetInstruction = FlowInstructions.Find(Transition.TargetPipe.InstanceId);
+			if (!SourceInstruction || !TargetInstruction)
+			{
+				return false;
+			}
+			(*SourceInstruction)->OutgoingPipes.Add(FCWSFlowPipeState{Transition.SourcePipe, Transition.Flow});
+			(*TargetInstruction)->IncomingPipes.Add(FCWSFlowPipeState{Transition.TargetPipe, Transition.Flow});
+		}
+	}
 	
 	return true;
 }
@@ -528,6 +626,7 @@ void CWSFlowGraph::ResetGraphState()
 	EndNodes.Reset();
 	CannonicalIds.Reset();
 	ActiveOutgoingEdgeCount.Reset();
+	TimelineSteps.Reset();
 }
 
 void CWSFlowGraph::ResetFlowState()
@@ -556,6 +655,29 @@ TArray<FCWSFlow> CWSFlowGraph::GetEndPointFlows() const
 	}
 
 	return EndPointFlows;
+}
+
+bool CWSFlowGraph::TryGetNodeFlow(
+	const FGuid& NodeId,
+	FCWSFlow& OutNodeFlow
+) const
+{
+	OutNodeFlow = FCWSFlow{};
+	
+	const FGuid* ResolvedId = CannonicalIds.Find(NodeId);
+		if (!ResolvedId) return false;
+
+	const FCWSFlow* Flow = NodeFlows.Find(*ResolvedId);
+		if (!Flow) return false;
+
+	OutNodeFlow = *Flow;
+
+	return true;
+}
+
+const TArray<FCWSFlowTimelineStep>& CWSFlowGraph::GetTimelineSteps() const
+{
+	return TimelineSteps;
 }
 
 void CWSFlowGraph::LogComputedFlows() const

@@ -17,7 +17,8 @@ class CWS_API UCWSFlowElementWidget : public UUserWidget
 public:
 	void SetElementInstance(
 		const FCWSFlowElementInstance& InElementInstance,
-		const TArray<FCWSResolvedPipe>& InResolvedPipes, float InCellSize
+		const TArray<FCWSResolvedPipe>& InResolvedPipes, float InCellSize, bool bInHasComputedFlow, float
+		inComputedFlowAmount
 	);
 
 	UFUNCTION(BlueprintPure, Category = "Flow Element")
@@ -60,4 +61,19 @@ protected:
 		Category = "Flow Element"
 	)
 	void RefreshElementVisuals();
+
+	// Debug visuals
+	UPROPERTY(
+		BlueprintReadOnly,
+		Transient,
+		Category = "Flow Element"
+	)
+	bool bHasComputedFlow = false;
+
+	UPROPERTY(
+		BlueprintReadOnly,
+		Transient,
+		Category = "Flow Element"
+	)
+	float ComputedFlowAmount = 0.0f;
 };

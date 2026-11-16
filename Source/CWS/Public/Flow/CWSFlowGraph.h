@@ -4,7 +4,9 @@
 
 #include "CWSPipeTypes.h"
 #include "CoreMinimal.h"
-#include "CWSPipeDefinition.h"
+#include "CWSFlowTimeline.h"
+#include "Flow/CWSFlow.h"
+#include "Flow/CWSResolvedPipe.h"
 #include "Containers/Deque.h"
 
 struct FCWSFlowNode;
@@ -16,6 +18,9 @@ struct FCWSFlowEdge
 	// FGUID points to the other node
 	TMap<FGuid, FGuid> Nodes;
 
+	FCWSResolvedPipe FirstPipe;
+	FCWSResolvedPipe SecondPipe;
+	
 	uint8 NumberOfDirections = 0;
 
 	// Any potential stats of the connection
@@ -60,41 +65,6 @@ struct FCWSFlowNode
 };
 
 // FLow calculation structs
-struct FCWSFlow
-{
-	float Amount = 0;
-
-	FCWSFlow& operator+=(const FCWSFlow& Other)
-	{
-		Amount += Other.Amount;
-
-		return *this;
-	}
-	
-	FCWSFlow operator+(const FCWSFlow& Other) const
-	{
-		FCWSFlow Result = *this;
-		Result.Amount += Other.Amount;
-
-		return Result;
-	}
-
-	FCWSFlow operator/(int32 Divider) const
-	{
-		FCWSFlow Result = *this;
-		Result.Amount /= Divider;
-
-		return Result;
-	}
-	
-	FCWSFlow& operator/=(int32 Divider)
-	{
-		Amount /= Divider;
-		
-		return *this;
-	}
-};
-
 struct FCWSFlowDependancy
 {
 	FGuid SourceNodeId;
@@ -113,9 +83,21 @@ class CWS_API CWSFlowGraph
 public:
 	CWSFlowGraph();
 	
-	bool AddNode(FGuid NodeId, bool bIsRoot);
-	bool AddEdge(FGuid SourceId, FGuid TargetId, float EdgeWeight, ECWSPipeType SourceType, ECWSPipeType TargetType, ECWSPipeDirection
-	             SourceDirection, ECWSPipeDirection TargetDirection);
+	bool AddNode(
+		FGuid NodeId,
+		bool bIsRoot
+	);
+	bool AddEdge(
+		FGuid SourceId,
+		FGuid TargetId,
+		float EdgeWeight,
+		ECWSPipeType SourceType,
+		ECWSPipeType TargetType,
+		ECWSPipeDirection SourceDirection,
+		ECWSPipeDirection TargetDirection,
+		const FCWSResolvedPipe& InFirstPipe,
+		const FCWSResolvedPipe& InSecondPipe
+	);
 	void Reset();
 	int32 GetNodeCount() const;
 	int32 GetEdgeCount() const;
@@ -132,6 +114,10 @@ public:
 
 	TArray<FCWSFlow> GetEndPointFlows() const;
 
+	bool TryGetNodeFlow(const FGuid& NodeId, FCWSFlow& OutNodeFlow) const;
+
+	const TArray<FCWSFlowTimelineStep>& GetTimelineSteps() const;
+	
 	void LogComputedFlows() const;
 private:
 	static bool CanReceiveFlow(ECWSPipeType Type)
@@ -168,5 +154,10 @@ private:
 	TMap<FGuid, FGuid> CannonicalIds;
 	TMap<FGuid, FCWSFlow> NodeFlows;
 	TMap<FGuid, int32> ActiveOutgoingEdgeCount;
+
+	// Animation structure
+	TArray<FCWSFlowTimelineStep> TimelineSteps;
+
+	
 	
 };

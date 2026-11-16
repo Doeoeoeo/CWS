@@ -232,6 +232,8 @@ bool UCWSFlowGridComponent::PlaceElement(
 		OccupiedCells.Add(Cell, InstanceId);
 	}
 
+	RecalculateFlow();
+
 	OnElementPlaced.Broadcast(InstanceId);
 	OnStructureChanged.Broadcast();
 	return true;
@@ -287,6 +289,8 @@ bool UCWSFlowGridComponent::UnplaceElement(FGuid InstanceId)
 	
 	
 	ClearPlacement(*Instance);
+	
+	RecalculateFlow();
 
 	OnElementUnplaced.Broadcast(InstanceId);
 	OnStructureChanged.Broadcast();
@@ -322,6 +326,11 @@ bool UCWSFlowGridComponent::DeleteElementInstance(FGuid InstanceId)
 		return false;
 	}
 
+	if (bWasPlaced)
+	{
+		RecalculateFlow();
+	}
+	
 	OnElementDeleted.Broadcast(InstanceId);
 
 	if (bWasPlaced)
@@ -408,7 +417,9 @@ bool UCWSFlowGridComponent::CreateFlowGraph()
 			Pipe->Type,
 			NeighbourPipe->Type,
 			Pipe->Direction,
-			NeighbourPipe->Direction
+			NeighbourPipe->Direction,
+			*Pipe,
+			*NeighbourPipe
 		);
 	}
 
@@ -451,6 +462,19 @@ bool UCWSFlowGridComponent::RecalculateFlow()
 	}
 
 	FlowGraph.LogComputedFlows();
+
+	for (const FCWSFlowTimelineStep& Step : FlowGraph.GetTimelineSteps())
+	{
+		for (const FCWSFlowTransition& Transition : Step.OutgoingTransitions)
+		{
+			UE_LOG(LogTemp, Warning,
+				TEXT("Flow step %d: %s -> %s, amount %.2f"),
+				Step.DistanceFromRoot,
+				*Transition.SourcePipe.InstanceId.ToString(),
+				*Transition.TargetPipe.InstanceId.ToString(),
+				Transition.Flow.Amount);
+		}
+	}
 
 	return true;
 }
@@ -501,6 +525,17 @@ bool UCWSFlowGridComponent::ResolvePipesForInstance(
 	}
 	
 	return true;
+}
+
+/**
+ * Getter for flow assigned to an element by Guid.
+ * @param NodeId ID of the element
+ * @param NodeFlow Reference in which the flow is stored
+ * @return true if successful
+ */
+bool UCWSFlowGridComponent::TryGetElementFlow(const FGuid& NodeId, FCWSFlow& OutNodeFlow) const
+{
+	return FlowGraph.TryGetNodeFlow(NodeId, OutNodeFlow);
 }
 
 void UCWSFlowGridComponent::PrintGraphDebug() const

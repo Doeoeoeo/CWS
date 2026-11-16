@@ -6,13 +6,18 @@
 void UCWSFlowElementWidget::SetElementInstance(
 	const FCWSFlowElementInstance& InElementInstance,
 	const TArray<FCWSResolvedPipe>& InResolvedPipes,
-	float InCellSize
+	float InCellSize,
+	bool bInHasComputedFlow,
+	float inComputedFlowAmount
 )
 {
 	ElementInstance = InElementInstance;
 	ResolvedPipes = InResolvedPipes;
 	DisplayCellSize = InCellSize;
+	bHasComputedFlow = bInHasComputedFlow;
+	ComputedFlowAmount = bHasComputedFlow ? inComputedFlowAmount : 0.0f;
 
+	
 	if (!ElementInstance.PlacedCells.IsEmpty())
 	{
 		DisplayMinCell = ElementInstance.PlacedCells[0];

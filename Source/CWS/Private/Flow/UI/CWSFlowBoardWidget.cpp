@@ -468,11 +468,42 @@ bool UCWSFlowBoardWidget::ShowPaletteEntry(FGuid InstanceId)
 	{
 		return false;		
 	}
+
 	FCWSFlowElementInstance Instance;
+
 	if (!FlowGrid->TryGetInstanceById(InstanceId,Instance) ||
-		Instance.bIsPlaced ||
-		!IsValid(Instance.Definition)
-	)
+			Instance.bIsPlaced ||
+			!IsValid(Instance.Definition)
+		)
+	{
+		return false;
+	}
+
+	// Build Temporary Display data for the palette
+	FCWSFlowElementInstance PreviewInstance = Instance;
+
+	TArray<FIntPoint> PreviewCells;
+
+	if (!FlowGrid->GetPlacementCells(
+		InstanceId,
+		FIntPoint::ZeroValue,
+		Instance.RotationSteps,
+		PreviewCells
+	))
+	{
+		return false;
+	}
+
+	PreviewInstance.GridOrigin = FIntPoint::ZeroValue;
+	PreviewInstance.PlacedCells = PreviewCells;
+	PreviewInstance.bIsPlaced = false;
+
+	TArray<FCWSResolvedPipe> PreviewPipes;
+	
+	if (!FlowGrid->ResolvePipesForInstance(
+		PreviewInstance,
+		PreviewPipes
+	))
 	{
 		return false;
 	}
@@ -489,6 +520,12 @@ bool UCWSFlowBoardWidget::ShowPaletteEntry(FGuid InstanceId)
 			{
 				PalettePanel->AddChild(EntryWidget);
 			}
+
+			EntryWidget ->InitializeEntry(
+				PreviewInstance,
+				PreviewPipes,
+				CellSize
+			);
 			
 			EntryWidget->SetVisibility(ESlateVisibility::Visible);
 			EntryWidget->SetSelected(InstanceId == SelectedInstanceId);
@@ -507,8 +544,9 @@ bool UCWSFlowBoardWidget::ShowPaletteEntry(FGuid InstanceId)
 		if (!IsValid(EntryWidget)) return false;
 
 	EntryWidget->InitializeEntry(
-		InstanceId,
-		Instance.Definition.Get()
+		PreviewInstance,
+		PreviewPipes,
+		CellSize
 	);
 
 	EntryWidget->OnSelected.AddUniqueDynamic(
@@ -643,6 +681,7 @@ void UCWSFlowBoardWidget::HandleEntrySelected(FGuid InstanceId)
 void UCWSFlowBoardWidget::HandleStructureChanged()
 {
 	RefreshGrid();
+	RefreshPlacedElements();
 }
 
 void UCWSFlowBoardWidget::HandleElementCreated(FGuid InstanceId)
@@ -817,13 +856,18 @@ bool UCWSFlowBoardWidget::ShowElementAtCells(
 		ElementCanvas->AddChildToCanvas(ElementWidget);
 	}
 
+	if (Cells.IsEmpty())
+	{
+		return false;
+	}
+	
 	// Find boundary of occupied cells
 	int32 MaxX = Cells[0].X;
 	int32 MinX = Cells[0].X;
 	int32 MaxY = Cells[0].Y;
 	int32 MinY = Cells[0].Y;
 
-	for (const FIntPoint& Cell : DisplayInstance.PlacedCells)
+	for (const FIntPoint& Cell : Cells)
 	{
 		MaxX = FMath::Max(MaxX, Cell.X);
 		MinX = FMath::Min(MinX, Cell.X);
@@ -861,14 +905,26 @@ bool UCWSFlowBoardWidget::ShowElementAtCells(
 	{
 		return false;
 	}
+
+	// Query flow
+	FCWSFlow ElementFlow;
+	const bool bHasComputedFlow =
+		DisplayInstance.bIsPlaced &&
+			FlowGrid->TryGetElementFlow(
+				DisplayInstance.InstanceId,
+				ElementFlow
+			);
+		
 	
 	ElementWidget->SetElementInstance(
 		DisplayInstance,
 		ResolvedPipes,
-		CellSize
+		CellSize,
+		bHasComputedFlow,
+		ElementFlow.Amount
 	);
 	ElementWidget->SetVisibility(ESlateVisibility::HitTestInvisible);
-	ElementWidget->SetRenderOpacity(RenderOpacity);
+	ElementWidget->SetRenderOpacity(InRenderOpacity);
 
 	return true;	
 }

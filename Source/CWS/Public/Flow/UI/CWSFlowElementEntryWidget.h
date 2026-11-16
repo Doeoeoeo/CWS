@@ -4,10 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "Flow/CWSFlowElementInstance.h"
+#include "Flow/UI/CWSFlowElementWidget.h"
+#include "Components/SizeBox.h"
+#include "Flow/CWSResolvedPipe.h"
 #include "CWSFlowElementEntryWidget.generated.h"
 
 class UButton;
 class UCWSFlowElementDefinition;
+class UCWSFlowElementWidget;
+class USizeBox;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
 	FCWSFlowElementEntrySelectedSignature,
@@ -21,9 +27,7 @@ class CWS_API UCWSFlowElementEntryWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	void InitializeEntry(
-		FGuid InInstanceId,
-		UCWSFlowElementDefinition* InDefinition
+	void InitializeEntry(const FCWSFlowElementInstance& InInstance, const TArray<FCWSResolvedPipe>& InResolvedPipes, float InPreviewCellSize
 	);
 
 	UPROPERTY(
@@ -66,6 +70,12 @@ protected:
 private:
 	UPROPERTY(meta = (BindWidget))
 	TObjectPtr<UButton> SelectButton;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<UCWSFlowElementWidget> ElementPreview;
+
+	UPROPERTY(meta = (BindWidget))
+	TObjectPtr<USizeBox> PreviewSizeBox;
 
 	UFUNCTION()
 	void HandleSelected();

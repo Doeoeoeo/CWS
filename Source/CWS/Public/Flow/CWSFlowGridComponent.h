@@ -139,7 +139,8 @@ public:
 		const FCWSFlowElementInstance& Instance,
 		TArray<FCWSResolvedPipe>& OutResolvedPipes
 	) const;
-	
+
+	bool TryGetElementFlow(const FGuid& NodeId, FCWSFlow& OutNodeFlow) const;
 	
 	// Debug
 	UFUNCTION(BlueprintCallable, Category = "Flow Grid|Debug")
