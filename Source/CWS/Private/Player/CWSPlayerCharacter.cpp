@@ -14,6 +14,8 @@
 #include "InputActionValue.h"
 #include "Combat/CWSHealthComponent.h"
 #include "Combat/CWSProjectile.h"
+#include "Flow/CWSFlowGridComponent.h"
+#include "Flow/Output/CWSFlowWeaponBuilder.h"
 #include "Player/CWSPlayerController.h"
 
 ACWSPlayerCharacter::ACWSPlayerCharacter()
@@ -62,6 +64,65 @@ ACWSPlayerCharacter::ACWSPlayerCharacter()
 
 }
 
+void ACWSPlayerCharacter::SetCombatControlsEnabled(bool bEnabled)
+{
+	bCombatControlsEnabled = bEnabled && !HealthComponent->IsDead();
+
+	if (!bCombatControlsEnabled)
+	{
+		ConsumeMovementInputVector();
+		GetCharacterMovement()->StopMovementImmediately();
+	}
+
+	APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	ULocalPlayer* LocalPlayer = PlayerController ? PlayerController->GetLocalPlayer() : nullptr;
+	if (!LocalPlayer || !PlayerMappingContext)
+	{
+		return;
+	}
+
+	if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
+	{
+		if (bCombatControlsEnabled)
+		{
+			InputSubsystem->AddMappingContext(PlayerMappingContext, 0);
+		}
+		else
+		{
+			InputSubsystem->RemoveMappingContext(PlayerMappingContext);
+		}
+	}
+	
+}
+
+bool ACWSPlayerCharacter::PrepareForCombat()
+{
+	return RebuildProjectileSpecs();
+}
+
+/**
+ * Gets projectile specifications from the Grid.
+ * @return True if successful
+ */
+bool ACWSPlayerCharacter::RebuildProjectileSpecs()
+{
+	ProjectileSpecs.Reset();
+
+	UCWSFlowGridComponent* Grid = FindComponentByClass<UCWSFlowGridComponent>();
+
+	if (!IsValid(Grid) || !Grid->RecalculateFlow())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Could not compute projectile flow"));
+		return false;
+	}
+
+	return CWSFlowWeaponBuilder::BuildProjectileSpecs(
+		*Grid,
+		ProjectileSpecs
+	);
+	
+}
+
 void ACWSPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
@@ -92,19 +153,7 @@ void ACWSPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 
-	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()); PlayerController && PlayerMappingContext)
-	{
-		if (ULocalPlayer* LocalPlayer = PlayerController->GetLocalPlayer())
-		{
-			if (UEnhancedInputLocalPlayerSubsystem* InputSubsystem = LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
-			{
-				InputSubsystem->AddMappingContext(
-					PlayerMappingContext,
-					0
-				);
-			}
-		}
-	}
+	SetCombatControlsEnabled(bCombatControlsEnabled);
 
 
 	if (UEnhancedInputComponent* EnhancedInput = Cast<UEnhancedInputComponent>(PlayerInputComponent); EnhancedInput)
@@ -135,11 +184,18 @@ void ACWSPlayerCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
+	if (!bCombatControlsEnabled)
+	{
+		return;
+	}
+	
 	// TMP
 	if (HealthComponent->IsDead())
 	{
 		return;
 	}
+
+	
 	
 	const ACWSPlayerController* PlayerController = Cast<ACWSPlayerController>(GetController());
 	if (!PlayerController)
@@ -174,7 +230,7 @@ void ACWSPlayerCharacter::Move(const FInputActionValue& Value)
 
 void ACWSPlayerCharacter::Fire()
 {
-	if (!ProjectileClass)
+	if (!ProjectileClass || ProjectileSpecs.IsEmpty())
 	{
 		return;
 	}
@@ -193,27 +249,41 @@ void ACWSPlayerCharacter::Fire()
 		return;
 	}
 	NextAllowedFireTime = CurrentTime + FireInterval;
-	
-	const FVector SpawnLocation = GetActorLocation() + CurrentAimDirection * ProjectileSpawnDistance;
-	const FRotator SpawnRotation = CurrentAimDirection.Rotation();
 
-	FActorSpawnParameters SpawnParameters;
-	SpawnParameters.Owner = this;
-	SpawnParameters.Instigator = this;
-	SpawnParameters.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	ACWSProjectile* Projectile = World->SpawnActor<ACWSProjectile>(
-		ProjectileClass,
-		SpawnLocation,
-		SpawnRotation,
-		SpawnParameters
-	);
-
-	if (Projectile)
+	for (const FCWSProjectileSpec& Spec : ProjectileSpecs)
 	{
-		Projectile->Launch(CurrentAimDirection);
-	}
+		const FVector ShotDirection = CurrentAimDirection.RotateAngleAxis(
+			Spec.AimOffsetDegrees,
+			FVector::UpVector
+		);
 
+		const FVector SpawnLocation = GetActorLocation() + ShotDirection * ProjectileSpawnDistance;
+		const FTransform SpawnTransform(
+			ShotDirection.Rotation(),
+			SpawnLocation
+		);
+
+		ACWSProjectile* Projectile = World->SpawnActorDeferred<ACWSProjectile>(
+			ProjectileClass,
+			SpawnTransform,
+			this,
+			this,
+			ESpawnActorCollisionHandlingMethod::AlwaysSpawn
+		);
+
+		if (!IsValid(Projectile))
+		{
+			continue;
+		}
+
+		Projectile->SetFlow(Spec.Flow);
+		Projectile->FinishSpawning(SpawnTransform);
+
+		if (IsValid(Projectile))
+		{
+				Projectile->Launch(ShotDirection);
+		}
+	}
 	
 }
 
@@ -232,6 +302,7 @@ void ACWSPlayerCharacter::HandleDeath(AActor* DeadActor)
 {
 	if (DeadActor == this)
 	{
+		SetCombatControlsEnabled(false);
 		if (APlayerController* PlayerController = Cast<APlayerController>(GetController()); PlayerController && PlayerMappingContext)
 		{
 			PlayerController->StopMovement();

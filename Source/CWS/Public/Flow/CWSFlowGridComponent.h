@@ -142,6 +142,11 @@ public:
 
 	bool TryGetElementFlow(const FGuid& NodeId, FCWSFlow& OutNodeFlow) const;
 	
+	// Grid targeting
+	void GetEndpointGroups(
+		TMap<FGuid, TArray<FGuid>>& OutGroups
+	) const;
+
 	// Debug
 	UFUNCTION(BlueprintCallable, Category = "Flow Grid|Debug")
 	void PrintGraphDebug() const;

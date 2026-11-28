@@ -95,6 +95,7 @@ void UCWSFlowBoardWidget::ClearSelection()
 
 	if (PreviousSelectionId.IsValid())
 	{
+		HidePlacedElement(PreviousSelectionId);
 		ShowPaletteEntry(PreviousSelectionId);
 	}
 	

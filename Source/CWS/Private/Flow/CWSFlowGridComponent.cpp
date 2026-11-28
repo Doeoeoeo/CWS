@@ -538,6 +538,11 @@ bool UCWSFlowGridComponent::TryGetElementFlow(const FGuid& NodeId, FCWSFlow& Out
 	return FlowGraph.TryGetNodeFlow(NodeId, OutNodeFlow);
 }
 
+void UCWSFlowGridComponent::GetEndpointGroups(TMap<FGuid, TArray<FGuid>>& OutGroups) const
+{
+	FlowGraph.GetEndpointInstanceGroups(OutGroups);
+}
+
 void UCWSFlowGridComponent::PrintGraphDebug() const
 {
 	UE_LOG(

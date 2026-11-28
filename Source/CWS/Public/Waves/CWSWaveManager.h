@@ -60,7 +60,7 @@ class CWS_API ACWSWaveManager : public AActor
 public:	
 	ACWSWaveManager();
 
-	void StartWaves();
+	bool StartWaves();
 	void StopWaves();
 
 	UPROPERTY(

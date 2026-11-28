@@ -91,7 +91,6 @@ void CWSFlowGraph::Reset()
 	TraversalMap.Reset();
 	CannonicalIds.Reset();
 	NodeFlows.Reset();
-	ActiveOutgoingEdgeCount.Reset();
 	TimelineSteps.Reset();
 }
 
@@ -142,7 +141,7 @@ bool CWSFlowGraph::ConstructFlowGraph()
 	{
 		NextProcessingQueue.EmplaceFirst(RootNodeID);
 		VisitedNodes.Add(RootNodeID);
-	
+		ResolveCannonicalId(RootNodeID);
 	}
 
 
@@ -181,7 +180,6 @@ bool CWSFlowGraph::ConstructFlowGraph()
 			// Check if we reached an end Node and store it
 			if (CurrentNode->NumberOfOutgoingEdges == 0)
 			{
-				EndNodes.Add(CurrentNode->NodeId);
 				continue;
 			}
 			
@@ -322,15 +320,13 @@ bool CWSFlowGraph::ConstructFlowGraph()
 				UE_LOG(LogTemp, Warning, TEXT("Edge Check %s"), *TargetNode->NodeId.ToString())
 				--TargetNode->NumberOfOutgoingEdges;
 			}
-
-			--ActiveOutgoingEdgeCount.FindOrAdd(SourceId, 1);
+			
 		}
 
 		// Store the processed timeline step
 		TimelineSteps.Add(MoveTemp(TimelineStep));
 	}
 
-	FindEndpoints();
 	
 	return true;
 }
@@ -343,7 +339,7 @@ bool CWSFlowGraph::ConstructFlowGraph()
  */
 bool CWSFlowGraph::ComputeFlow()
 {
-	if (TraversalMap.IsEmpty())
+	if (RootNodes.IsEmpty())
 	{
 		return false;
 	}
@@ -478,6 +474,7 @@ bool CWSFlowGraph::ComputeFlow()
 			(*TargetInstruction)->IncomingPipes.Add(FCWSFlowPipeState{Transition.TargetPipe, Transition.Flow});
 		}
 	}
+	FindEndpoints();
 	
 	return true;
 }
@@ -590,11 +587,19 @@ void CWSFlowGraph::MergeNodes(
 	Nodes.Add(MergedNode.NodeId, MergedNode);
 }
 
+/**
+ * Finds graph endpoint candidates.
+ * Nodes that have no outgoing edges are endpoints for now.
+ */
 void CWSFlowGraph::FindEndpoints()
 {
-	for (const TPair<FGuid, int32>& Pair : ActiveOutgoingEdgeCount)
+	EndNodes.Reset();
+
+	for (const TPair<FGuid, FCWSFlow>& Pair : NodeFlows)
 	{
-		if (Pair.Value == 0)
+		const FCWSFlowNode* Node = Nodes.Find(Pair.Key);
+
+		if (Node && Node->NumberOfOutgoingEdges == 0)
 		{
 			EndNodes.Add(Pair.Key);
 		}
@@ -625,7 +630,6 @@ void CWSFlowGraph::ResetGraphState()
 	TraversalMap.Reset();
 	EndNodes.Reset();
 	CannonicalIds.Reset();
-	ActiveOutgoingEdgeCount.Reset();
 	TimelineSteps.Reset();
 }
 
@@ -685,6 +689,36 @@ void CWSFlowGraph::LogComputedFlows() const
 	for (const TPair<FGuid, FCWSFlow>& Pair : NodeFlows)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("Node %s: Flow = %f"), *Pair.Key.ToString(), Pair.Value.Amount);
+	}
+}
+
+/**
+ * Finds all grid coordinates that a node occupies. 
+ * @param OutGroups Map to be filled that connects NodeId with grid coordinates
+ */
+void CWSFlowGraph::GetEndpointInstanceGroups(
+	TMap<FGuid, TArray<FGuid>>& OutGroups
+) const
+{
+	OutGroups.Reset();
+
+	for (const FGuid& EndpointId : EndNodes)
+	{
+		OutGroups.FindOrAdd(EndpointId);
+	}
+
+	for (const TPair<FGuid, FCWSFlowNode>& Pair : NodesBackup)
+	{
+		const FGuid* CanonicalId = CannonicalIds.Find(Pair.Key);
+		if (!CanonicalId)
+		{
+			continue;
+		}
+
+		if (TArray<FGuid>* Members = OutGroups.Find(*CanonicalId))
+		{
+			Members->Add(Pair.Key);
+		}
 	}
 }
 

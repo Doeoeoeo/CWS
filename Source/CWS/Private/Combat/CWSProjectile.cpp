@@ -64,6 +64,11 @@ void ACWSProjectile::Launch(const FVector& Direction)
 	ProjectileMovement->Velocity = FlatDirection * ProjectileMovement->InitialSpeed;
 }
 
+void ACWSProjectile::SetFlow(const FCWSFlow& InFlow)
+{
+	Flow = InFlow;
+}
+
 void ACWSProjectile::HandleOverlap(
 	UPrimitiveComponent* OverlappedComponent,
 	AActor* OtherActor,
@@ -79,7 +84,7 @@ void ACWSProjectile::HandleOverlap(
 
 	const float AppliedDamage = UGameplayStatics::ApplyDamage(
 		OtherActor,
-		Damage,
+		Damage * Flow.Amount,
 		GetInstigatorController(),
 		this,
 		UDamageType::StaticClass()

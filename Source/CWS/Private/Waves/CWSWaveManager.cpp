@@ -11,16 +11,18 @@ ACWSWaveManager::ACWSWaveManager()
 
 }
 
-void ACWSWaveManager::StartWaves()
+bool ACWSWaveManager::StartWaves()
 {
 	if (bWavesRunning || SpawnerByClass.IsEmpty())
 	{
-		return;
+		return false;
 	}
 	bWavesRunning = true;
 
+	CurrentWaveNumber = 0;
+	bWavesRunning = true;
 	StartNextWave();
-	
+	return bWavesRunning;
 }
 
 void ACWSWaveManager::StopWaves()

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "PaperCharacter.h"
+#include "Flow/Output/CWSProjectileSpec.h"
 #include "CWSPlayerCharacter.generated.h"
 
 class UCameraComponent;
@@ -23,6 +24,11 @@ class CWS_API ACWSPlayerCharacter : public APaperCharacter
 public:
 	ACWSPlayerCharacter();
 
+	void SetCombatControlsEnabled(bool bEnabled);
+
+	UFUNCTION(BlueprintCallable, Category = "Combat")
+	bool PrepareForCombat();
+	
 protected:
 	virtual void BeginPlay() override;
 
@@ -105,6 +111,11 @@ private:
 
 	FVector CurrentAimDirection = FVector::ForwardVector;
 
+	bool RebuildProjectileSpecs();
+	
+	UPROPERTY(Transient)
+	TArray<FCWSProjectileSpec> ProjectileSpecs;
+
 	// Health
 	UPROPERTY(
 		EditDefaultsOnly,
@@ -122,5 +133,7 @@ private:
 
 	UFUNCTION()
 	void HandleDeath(AActor* DeadActor);
-	
+
+	bool bCombatControlsEnabled = true;
+
 };

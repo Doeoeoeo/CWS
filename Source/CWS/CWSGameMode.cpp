@@ -2,6 +2,7 @@
 
 #include "CWSGameMode.h"
 
+#include "EditorCategoryUtils.h"
 #include "Combat/CWSHealthComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/CWSPlayerCharacter.h"
@@ -12,6 +13,29 @@ ACWSGameMode::ACWSGameMode()
 {
 	DefaultPawnClass = ACWSPlayerCharacter::StaticClass();
 	PlayerControllerClass = ACWSPlayerController::StaticClass();
+}
+
+void ACWSGameMode::FinishUpgradeSelection()
+{
+	if (CurrentPhase != ECWSGamePhase::UpgradeSelection || !IsValid(WaveManager))
+	{
+		return;
+	}
+
+	ACWSPlayerCharacter* Character = Cast<ACWSPlayerCharacter>(
+		UGameplayStatics::GetPlayerPawn(this, 0)
+	);
+	if (!IsValid(Character) || !Character->PrepareForCombat())
+	{
+		return;
+	}
+	
+	SetPhase(ECWSGamePhase::Combat);
+	
+	if (!WaveManager->StartWaves() && CurrentPhase != ECWSGamePhase::Combat)
+	{
+		SetPhase(ECWSGamePhase::UpgradeSelection);
+	}
 }
 
 void ACWSGameMode::BeginPlay()
@@ -66,6 +90,10 @@ void ACWSGameMode::RestartPlayer(AController* NewPlayer)
 		&ACWSGameMode::HandlePlayerDeath
 	);
 
+	if (auto* Character = Cast<ACWSPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		Character->SetCombatControlsEnabled(CurrentPhase == ECWSGamePhase::Combat);
+	}
 	
 }
 
@@ -76,7 +104,7 @@ void ACWSGameMode::HandlePlayerDeath(AActor* DeadActor)
 		return;
 	}
 
-	CurrentPhase = ECWSGamePhase::GameOver;
+	SetPhase(ECWSGamePhase::GameOver);
 
 	if (IsValid(WaveManager))
 	{
@@ -101,7 +129,21 @@ void ACWSGameMode::HandleAllWavesCompleted()
 		return;
 	}
 
-	CurrentPhase = ECWSGamePhase::UpgradeSelection;
-	
+	SetPhase(ECWSGamePhase::UpgradeSelection);
 	UE_LOG(LogTemp, Log, TEXT("Entering upgrade selection"));
+}
+
+void ACWSGameMode::SetPhase(ECWSGamePhase NewPhase)
+{
+	if (CurrentPhase == NewPhase)
+	{
+		return;
+	}
+
+	CurrentPhase = NewPhase;
+	if (ACWSPlayerCharacter* Character = Cast<ACWSPlayerCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		Character->SetCombatControlsEnabled(NewPhase == ECWSGamePhase::Combat);
+	}
+	OnPhaseChanged.Broadcast(CurrentPhase);
 }

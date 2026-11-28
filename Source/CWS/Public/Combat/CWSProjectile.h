@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Flow/CWSFlow.h"
 #include "CWSProjectile.generated.h"
 
 class UProjectileMovementComponent;
@@ -21,6 +22,7 @@ public:
 
 	void Launch(const FVector& Direction);
 
+	void SetFlow(const FCWSFlow& InFlow);
 private:	
 	UPROPERTY(
 		VisibleAnywhere, 
@@ -63,4 +65,7 @@ private:
 		bool bFromSweep,
 		const FHitResult& SweepResult
 	);
+
+	UPROPERTY(Transient)
+	FCWSFlow Flow;
 };

@@ -14,6 +14,12 @@ enum class ECWSGamePhase : uint8
 	GameOver
 };
 
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(
+	FCWSGamePhaseChanged,
+	ECWSGamePhase,
+	NewPhase
+);
+
 class ACWSWaveManager;
 
 UCLASS()
@@ -24,6 +30,11 @@ class CWS_API ACWSGameMode : public AGameModeBase
 public:
 	ACWSGameMode();
 
+	UPROPERTY(BlueprintAssignable, Category="Game|Phase")
+	FCWSGamePhaseChanged OnPhaseChanged;
+
+	UFUNCTION(BlueprintCallable, Category="Game|Phase")
+	void FinishUpgradeSelection();
 protected:
 	virtual void BeginPlay() override;
 
@@ -55,6 +66,8 @@ private:
 
 	UFUNCTION()
 	void HandleAllWavesCompleted();
+
+	void SetPhase(ECWSGamePhase NewPhase);
 };
 
 

@@ -119,6 +119,10 @@ public:
 	const TArray<FCWSFlowTimelineStep>& GetTimelineSteps() const;
 	
 	void LogComputedFlows() const;
+
+	void GetEndpointInstanceGroups(
+		TMap<FGuid, TArray<FGuid>>& OutGroups
+	) const;
 private:
 	static bool CanReceiveFlow(ECWSPipeType Type)
 	{
@@ -153,7 +157,6 @@ private:
 	TMap<FGuid, TArray<FCWSFlowDependancy>> TraversalMap;
 	TMap<FGuid, FGuid> CannonicalIds;
 	TMap<FGuid, FCWSFlow> NodeFlows;
-	TMap<FGuid, int32> ActiveOutgoingEdgeCount;
 
 	// Animation structure
 	TArray<FCWSFlowTimelineStep> TimelineSteps;
