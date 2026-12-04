@@ -8,6 +8,7 @@
 #include "Flow/CWSFlow.h"
 #include "Flow/CWSResolvedPipe.h"
 #include "Containers/Deque.h"
+#include "Modifiers/CWSFlowModifier.h"
 
 struct FCWSFlowNode;
 
@@ -34,6 +35,10 @@ struct FCWSFlowNode
 	
 	int32 NumberOfOutgoingEdges = 0;
 
+	TArray<TWeakObjectPtr<UCWSFlowModifier>> Modifiers;
+
+	void ApplyModifiers(FCWSFlow& Flow) const;
+	
 	FCWSFlowNode MergeWith(const FCWSFlowNode& Other, const int32 EdgeId) const
 	{
 		FCWSFlowNode Result;
@@ -43,6 +48,9 @@ struct FCWSFlowNode
 		Result.OutgoingEdges.Append(Other.OutgoingEdges);
 		Result.OutgoingEdges.Remove(EdgeId);
 		Result.NumberOfOutgoingEdges = NumberOfOutgoingEdges + Other.NumberOfOutgoingEdges - 2;
+		Result.Modifiers = Modifiers;
+		// TODO Define merge Order
+		Result.Modifiers.Append(Other.Modifiers);
 		
 		return Result;	
 	}
@@ -85,6 +93,7 @@ public:
 	
 	bool AddNode(
 		FGuid NodeId,
+		const TArray<TObjectPtr<UCWSFlowModifier>>& InModifiers,
 		bool bIsRoot
 	);
 	bool AddEdge(

@@ -361,7 +361,7 @@ bool UCWSFlowGridComponent::CreateFlowGraph()
 		{
 			continue;
 		}
-		NewGraph.AddNode(Batch.Key, RootInstanceIds.Contains(Batch.Key));
+		NewGraph.AddNode(Batch.Key, Instance->Definition->Modifiers, RootInstanceIds.Contains(Batch.Key));
 		const TArray<FCWSPipeDefinition>& PipeDefinitions = Instance->Definition->Pipes;
 		
 		TArray<FCWSResolvedPipe> InstancePipes;

@@ -7,11 +7,26 @@
 #include "Flow/CWSPipeDefinition.h"
 
 
+void FCWSFlowNode::ApplyModifiers(FCWSFlow& Flow) const
+{
+	for (const TWeakObjectPtr<UCWSFlowModifier>& ModifierRef : Modifiers)
+	{
+		if (const UCWSFlowModifier* Modifier = ModifierRef.Get())
+		{
+			Modifier->Apply(Flow);
+		}
+	}
+}
+
 CWSFlowGraph::CWSFlowGraph()
 {
 }
 
-bool CWSFlowGraph::AddNode(FGuid NodeId, bool bIsRoot = false)
+bool CWSFlowGraph::AddNode(
+	FGuid NodeId,
+	const TArray<TObjectPtr<UCWSFlowModifier>>& InModifiers,
+	bool bIsRoot = false
+)
 {
 	if (!NodeId.IsValid() || Nodes.Contains(NodeId))
 	{
@@ -19,6 +34,11 @@ bool CWSFlowGraph::AddNode(FGuid NodeId, bool bIsRoot = false)
 	}
 	FCWSFlowNode Node;
 	Node.NodeId = NodeId;
+
+	for (const TObjectPtr<UCWSFlowModifier>& Modifier : InModifiers)
+	{
+		Node.Modifiers.Emplace(Modifier.Get());
+	}
 	
 	Nodes.Add(NodeId, Node);
 	if (bIsRoot)
@@ -364,6 +384,7 @@ bool CWSFlowGraph::ComputeFlow()
 		// TODO Give variable flow to Root Nodes.
 		FCWSFlow Flow;
 		Flow.Amount = 1.0f;
+		Root->ApplyModifiers(Flow);
 		if (Root->NumberOfOutgoingEdges != 0)
 		{
 			Flow /= Root->NumberOfOutgoingEdges;
@@ -421,6 +442,7 @@ bool CWSFlowGraph::ComputeFlow()
 			// If all input nodes have already been processed, store the combined flow
 			if (UnprocessedNodeIds.IsEmpty())
 			{
+				Node->ApplyModifiers(Flow);
 				if (Node->NumberOfOutgoingEdges != 0)
 				{
 					UE_LOG(LogTemp, Warning, TEXT("Flow Check %s"), *NodeId.ToString());

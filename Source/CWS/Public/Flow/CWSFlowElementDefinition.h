@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
 #include "CWSPipeDefinition.h"
+#include "Flow/Modifiers/CWSFlowModifier.h"
 #include "CWSFlowElementDefinition.generated.h"
 
 UCLASS()
@@ -31,4 +32,7 @@ public:
 		Category = "Element"
 	)
 	TArray<FCWSPipeDefinition> Pipes;
+
+	UPROPERTY(EditAnywhere, Instanced, Category = "Flow")
+	TArray<TObjectPtr<UCWSFlowModifier>> Modifiers;
 };
